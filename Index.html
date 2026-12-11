@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Capy Quest: Hot Spring Heroes</title>
+<meta name="claude:search" content="Capy Quest is a cute 3-level action mini game where Kapi the capybara hero fights slimes, bats and a boss with a tiny sword, picks skill cards and heals in a hot spring bonus round. Flat cartoon style, works on laptop and phone. Similar to a casual battler like Capybara Go.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e8f6e0;--fg:#3b2a1a;--card:#fffaf0;--ac:#ff8a3c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1e2b24;--fg:#ffeed8;--card:#33463b}}
+:root[data-theme="dark"]{--bg:#1e2b24;--fg:#ffeed8;--card:#33463b}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:"Nunito","Trebuchet MS",Verdana,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#w{max-width:800px;margin:0 auto;padding:8px}
+#s{position:relative;width:100%;aspect-ratio:16/9}
+canvas{width:100%;height:100%;display:block;border-radius:16px}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:auto}
+.card{background:var(--card);color:var(--fg);border-radius:18px;padding:12px 18px;text-align:center;max-width:90%;box-shadow:0 6px 20px #0004}
+h1{margin:0 0 6px;font-size:clamp(20px,5vw,34px);color:var(--ac)}h1 small{display:block;font-size:.6em;color:var(--fg)}
+p,li{font-size:clamp(12px,2.6vw,16px);margin:4px 0}ul{text-align:left;padding-left:20px;margin:4px 0}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:10px 18px;margin:4px;background:var(--ac);color:#fff;cursor:pointer;box-shadow:0 3px 0 #0003}
+button:active{transform:translateY(2px)}
+.sk{display:inline-block;width:28%;min-width:96px;vertical-align:top;background:#fff;color:#3b2a1a;border:3px solid var(--ac);padding:8px 4px;font-size:clamp(11px,2.4vw,14px)}
+.sk:hover{background:#fff1c9;box-shadow:0 0 14px #ffc94d}
+.bounce{animation:b 1.2s ease-in-out infinite}@keyframes b{50%{transform:translateY(-6px)}}
+#bar,#pad{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin-top:6px}
+#pad button{font-size:24px;min-width:64px;padding:12px 14px;touch-action:none}
+</style></head><body>
+<div id="w">
+<div id="s"><canvas id="c" width="800" height="450"></canvas><div id="ov"></div></div>
+<div id="bar"><button id="bp">⏸ Pause</button><button id="br">↻ Restart</button><button id="bm">🔊 Sound on</button></div>
+<div id="pad"><button data-k="l">◀</button><button data-k="r">▶</button><button data-k="j">⤒ Jump</button><button data-k="a">⚔ Attack</button></div>
+</div>
+<script>
+const $=i=>document.getElementById(i),C=$('c'),x=C.getContext('2d'),W=800,H=450,G=385;
+const LV=[{n:'Meadow',t:60,sl:5,bt:0,bo:0,sp:55,sky:['#bfe6ff','#d9f5c0']},{n:'Forest',t:50,sl:5,bt:3,bo:0,sp:80,sky:['#9fd3a0','#eaf7c4']},{n:'Volcano',t:45,sl:6,bt:3,bo:1,sp:95,sky:['#ff9a6c','#ffe0a0']}];
+let st='menu',lv=0,score=0,lives=3,tl=0,cd=0,combo=0,inv=0,shake=0,cdA=0,atkA=0,shield=false,allies=0,allyT=0,spT=0,bt=0,yc=0,petDone=0,mute=false,time=0,Q=[],E=[],Y=[],F=[],P=[],pet=null,AC,sk={r:0,t:0,s:0};
+const p={x:400,y:G,vy:0,d:1},K={},R=(a,b)=>a+Math.random()*(b-a);
+function snd(t){if(mute)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+const q={slash:[[500,.05],[300,.06]],hit:[[140,.2]],win:[[523,.12],[659,.12],[784,.12],[1047,.25]],pop:[[700,.06],[900,.08]]}[t];
+let a=AC.currentTime;q.forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=t=='hit'?'sawtooth':t=='slash'?'square':'sine';o.frequency.value=f;
+g.gain.setValueAtTime(.12,a);g.gain.exponentialRampToValueAtTime(.001,a+d);o.connect(g);g.connect(AC.destination);o.start(a);o.stop(a+d);a+=d})}catch(e){}}
+function show(h){$('ov').innerHTML='<div class="card">'+h+'</div>';$('ov').style.display='flex'}
+function hide(){$('ov').style.display='none'}
+function menu(){st='menu';show('<h1 class="bounce">Capy Quest<small>Hot Spring Heroes</small></h1><p>Help Kapi protect the village from grumpy slimes!</p><button onclick="newGame()">▶ Play</button><button onclick="how()">How to Play</button>')}
+function how(){show('<h1>How to Play</h1><ul><li><b>Move:</b> ← → / A D</li><li><b>Jump (dodge):</b> ↑ / W</li><li><b>Attack:</b> Space / J (or ⚔ button)</li><li>Slimes +10, bats +25, boss +100, combos add bonus points</li><li>Enemies hop, flap and get angry when close. Keep your distance!</li><li>After levels 1 and 2: Hot Spring bonus, catch yuzu to heal, then pick a skill</li><li>Defeat all enemies before time runs out. You have 3 ❤</li></ul><button onclick="menu()">Back</button>')}
+function newGame(){score=0;lives=3;sk={r:0,t:0,s:0};allies=0;startLevel(0)}
+function startLevel(i){lv=i;const L=LV[i];tl=L.t;cd=3;combo=0;inv=0;E=[];Y=[];F=[];P=[];pet=null;petDone=0;shield=sk.s>0;p.x=400;p.y=G;p.vy=0;
+Q=[];for(let k=0;k<L.sl;k++)Q.push('s');for(let k=0;k<L.bt;k++)Q.push('b');Q.sort(()=>Math.random()-.5);if(L.bo)Q.push('B');
+spT=1;st='play';hide()}
+function fl(t,px,py,c){F.push({t,x:px,y:py,l:1.1,c:c||'#fff'})}
+function spark(px,py,c){for(let i=0;i<9;i++)P.push({x:px,y:py,vx:R(-170,170),vy:R(-220,60),l:.55,c})}
+function mk(k){const L=LV[lv],d=Math.random()<.5?-1:1;return k=='B'?{k,x:d>0?-60:860,y:G,hp:9,mh:9,sp:L.sp*.7,w:50,pt:100,ph:0}:k=='b'?{k,x:d>0?-30:830,y:200,hp:1,mh:1,sp:L.sp*1.4,w:26,pt:25,ph:R(0,6)}:{k,x:d>0?-30:830,y:G,hp:1,mh:1,sp:L.sp,w:30,pt:10,ph:R(0,6)}}
+function hurt(e,n){e.hp-=n;e.fl=.15;e.x+=(e.x<p.x?-1:1)*(e.k=='B'?6:24);snd('hit');spark(e.x,e.y-20,'#fff');
+if(e.hp<=0){e.dead=1;combo++;const v=e.pt+combo*2;score+=v;fl('+'+v+(combo>2?' combo!':''),e.x,e.y-50,'#ffe066');spark(e.x,e.y-20,'#ffd24d');spark(e.x,e.y-10,e.k=='b'?'#9b6bd6':'#6fcf6a');spark(e.x,e.y-10,e.k=='b'?'#9b6bd6':'#6fcf6a')}}
+function attack(){if(cdA>0)return;cdA=.35;atkA=.2;snd('slash');const r=75+sk.r*45;
+for(const e of E){const dx=(e.x-p.x)*p.d;if(dx>-15&&dx<r+e.w&&Math.abs(e.y-p.y+20)<70)hurt(e,1);else if(sk.t&&Math.hypot(e.x-p.x,e.y-p.y)<90+sk.t*50){hurt(e,1);fl('⚡',e.x,e.y-70)}}}
+function upd(dt){if(cd>0){cd-=dt;return}const L=LV[lv];tl-=dt;cdA-=dt;atkA-=dt;inv-=dt;shake-=dt;
+const m=(K.l?-1:0)+(K.r?1:0);if(m)p.d=m;p.x=Math.max(30,Math.min(W-30,p.x+m*300*dt));
+if(K.j&&p.y>=G)p.vy=-640;p.vy+=1700*dt;p.y+=p.vy*dt;if(p.y>=G){p.y=G;p.vy=0}
+if(K.a)attack();
+spT-=dt;if(spT<=0&&Q.length){const k=Q.shift();E.push(mk(k));spT=Q.length?Math.max(1.2,L.t*.55/(L.sl+L.bt)):9}
+for(const e of E){e.fl-=dt;e.age=(e.age||0)+dt;const dir=e.x<p.x?1:-1;e.dir=dir;const hh=Math.abs(Math.sin(time*(e.k=='B'?2.5:4)+e.ph)),nr=Math.abs(e.x-p.x)<130?1.7:1;if(e.k=='b')e.x+=dir*e.sp*nr*dt;else{e.x+=dir*e.sp*(.25+1.5*hh)*nr*dt;e.hop=hh;if(e.k=='B'&&hh<.05&&!e.st){shake=.15;e.st=1}if(hh>.3)e.st=0}if(e.k=='b')e.y=200+Math.sin(time*3+e.ph)*60+Math.min(70,Math.abs(e.x-p.x)*.1);
+if(Math.abs(e.x-p.x)<e.w+14&&Math.abs((e.y-(e.k=='b'?0:18))-(p.y-22))<(e.k=='B'?50:34)&&inv<=0&&!e.dead){
+if(shield){shield=false;fl('Blocked!',p.x,p.y-70,'#7fe3ff');inv=1}else{lives--;combo=0;fl('−1 ❤',p.x,p.y-70,'#f55');shake=.3;snd('hit');inv=1.3;p.x+=-dir*50;p.x=Math.max(30,Math.min(W-30,p.x))}spark(p.x,p.y-25,'#f55')}}
+E=E.filter(e=>!e.dead);
+for(const q of P){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=500*dt;q.l-=dt}P=P.filter(q=>q.l>0);
+for(const f of F){f.y-=40*dt;f.l-=dt}F=F.filter(f=>f.l>0);
+if(lives<=0||tl<=0){tl=Math.max(0,tl);end(false)}else if(!Q.length&&!E.length)winLevel()}
+function winLevel(){snd('win');if(lv<2){st='bonus';bt=8;yc=0;Y=[];spT=0;hide()}else end(true)}
+function updBonus(dt){bt-=dt;spT-=dt;if(spT<=0){spT=.3;Y.push({x:R(40,760),y:-20,vy:R(150,220),g:Math.random()<.15})}
+const m=(K.l?-1:0)+(K.r?1:0);if(m)p.d=m;p.x=Math.max(30,Math.min(W-30,p.x+m*340*dt));
+if(K.j&&p.y>=G)p.vy=-640;p.vy+=1700*dt;p.y+=p.vy*dt;if(p.y>=G){p.y=G;p.vy=0}
+for(const y of Y){y.y+=y.vy*dt;if(Math.abs(y.x-p.x)<38&&Math.abs(y.y-(p.y-22))<40){y.dead=1;score+=y.g?50:20;yc++;snd('pop');spark(y.x,y.y,'#ffe066');fl('+'+(y.g?50:20),y.x,y.y,'#ffe066');if(yc%3==0&&lives<5){lives++;fl('+1 ❤',p.x,p.y-70,'#ff6fa5')}}if(y.y>H)y.dead=1}
+Y=Y.filter(y=>!y.dead);for(const q of P){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=500*dt;q.l-=dt}P=P.filter(q=>q.l>0);for(const f of F){f.y-=40*dt;f.l-=dt}F=F.filter(f=>f.l>0);
+if(bt<=0){st='skill';show('<h1>Pick a Skill!</h1><p>Level '+(lv+1)+' cleared. Score: <b>'+score+'</b></p><button class="sk" onclick="pick(\'r\')">🔥<br><b>Fire Dash</b><br>Sword reach +</button><button class="sk" onclick="pick(\'t\')">⚡<br><b>Thunder Splash</b><br>Hits nearby foes</button><button class="sk" onclick="pick(\'s\')">🫧<br><b>Shield Bubble</b><br>Blocks 1 hit per level</button>')}}
+function pick(k){sk[k]++;startLevel(lv+1)}
+function end(w){st='end';snd(w?'win':'hit');const s=w?(lives>=3?3:lives==2?2:1):0;
+show('<h1>'+(w?'Village Saved! 🏆':'Game Over')+'</h1><p>'+(w?'Kapi defeated the Slime King!':'Fell at level '+(lv+1)+': '+LV[lv].n)+'</p><p style="font-size:28px">'+'⭐'.repeat(s)+'☆'.repeat(3-s)+'</p><p>Final score: <b>'+score+'</b></p><button onclick="newGame()">Play Again</button><button onclick="menu()">Menu</button>')}
+function kapi(px,py,d){x.save();x.translate(px,py);x.scale(d,1);const b=py>=G?Math.sin(time*6)*2:0;
+if(inv>0&&Math.floor(time*14)%2)x.globalAlpha=.4;
+x.fillStyle='#8f5d38';[-16,14].forEach(o=>x.fillRect(o-4,-9,9,10));
+x.fillStyle='#a9744a';x.beginPath();x.ellipse(0,-22+b,31,19,0,0,7);x.fill();
+x.beginPath();x.ellipse(24,-30+b,15,13,0,0,7);x.fill();
+x.fillStyle='#7a4d2c';x.beginPath();x.ellipse(34,-26+b,8,7,0,0,7);x.fill();x.beginPath();x.arc(15,-42+b,4,0,7);x.fill();
+x.fillStyle='#222';x.beginPath();x.arc(26,-35+b,2.5,0,7);x.fill();
+x.fillStyle='#3f8f4a';x.beginPath();x.ellipse(22,-43+b,10,5,0,Math.PI,0);x.fill();
+const a=atkA>0?(1-atkA/.2)*2.2-1.1:-1.1;x.save();x.translate(30,-22+b);x.rotate(a);x.fillStyle='#8b5a2b';x.fillRect(0,-3,10,6);x.fillStyle='#dfe6ee';x.fillRect(10,-3,38+sk.r*20,6);x.restore();
+if(shield){x.strokeStyle='#7fe3ffcc';x.lineWidth=3;x.beginPath();x.arc(0,-24,44,0,7);x.stroke()}
+x.restore()}
+function enemy(e){const f=e.fl>0,ag=Math.min(1,(e.age||0)*4),dir=e.dir||1,nr=Math.abs(e.x-p.x)<130,B=e.k=='B';
+x.save();x.translate(e.x,G);x.fillStyle='#0003';x.beginPath();x.ellipse(0,0,e.k=='b'?16:B?48:26,6,0,0,7);x.fill();x.restore();
+x.save();x.translate(e.x,e.y);const pop=ag<1?.4+.6*ag+Math.sin(ag*3.14)*.25:1;
+if(e.k=='b'){x.scale(pop,pop);const wf=Math.sin(time*20+e.ph);x.fillStyle=f?'#fff':'#7d4fb8';
+for(const s of[-1,1]){x.beginPath();x.moveTo(0,-4);x.lineTo(s*32,-20*wf-8);x.lineTo(s*22,8*wf+4);x.lineTo(s*8,8);x.fill()}
+x.beginPath();x.ellipse(0,0,11,13,0,0,7);x.fill();x.beginPath();x.moveTo(-8,-10);x.lineTo(-6,-21);x.lineTo(-1,-12);x.moveTo(8,-10);x.lineTo(6,-21);x.lineTo(1,-12);x.fill();
+x.fillStyle=nr?'#ff3b3b':'#ffe066';x.beginPath();x.arc(-4,-2,2.8,0,7);x.arc(4,-2,2.8,0,7);x.fill();
+if(nr){x.fillStyle='#fff';x.fillRect(-4,5,2,4);x.fillRect(2,5,2,4)}}
+else{const h=e.hop||0;let sq=.85+h*.3;if(f)sq*=.7;const s=(B?1.9:1)*pop;x.translate(0,-h*(B?10:20));x.scale(s*(2-sq),s*sq);
+x.fillStyle=f?'#fff':B?'#d94a4a':'#6fcf6a';x.beginPath();x.ellipse(0,-16,26,18,0,Math.PI,0);x.fillRect(-26,-16,52,16);x.fill();
+x.fillStyle='#ffffff55';x.beginPath();x.ellipse(-10,-26,6,3,-.5,0,7);x.fill();
+x.fillStyle='#fff';x.beginPath();x.ellipse(-9,-18,5,6,0,0,7);x.ellipse(9,-18,5,6,0,0,7);x.fill();
+x.fillStyle='#222';x.beginPath();x.arc(-9+dir*2,-17,2.6,0,7);x.arc(9+dir*2,-17,2.6,0,7);x.fill();
+x.strokeStyle='#222';x.lineWidth=2;x.beginPath();
+if(nr){x.moveTo(-15,-27);x.lineTo(-4,-22);x.moveTo(15,-27);x.lineTo(4,-22);x.moveTo(-6,-6);x.lineTo(6,-6)}else{x.moveTo(-5,-8);x.quadraticCurveTo(0,-4,5,-8)}x.stroke();
+if(B){x.font='20px serif';x.textAlign='center';x.fillText('👑',0,-34)}}
+x.restore();
+if(B){for(let i=0;i<3;i++){x.fillStyle='#0006';x.fillRect(e.x-45+i*31,e.y-100,28,8);x.fillStyle='#f55';x.fillRect(e.x-45+i*31,e.y-100,28*Math.max(0,Math.min(3,e.hp-i*3))/3,8)}}}
+function enemyOld(e){x.save();x.translate(e.x,e.y);const f=e.fl>0;
+if(e.k=='b'){x.font='36px serif';x.textAlign='center';x.textBaseline='middle';if(e.x>p.x)x.scale(-1,1);x.fillText('🦇',0,0)}
+else{const s=e.k=='B'?1.9:1,q=1+Math.sin(time*8+(e.ph||0))*.08;x.scale(s,s*q);x.fillStyle=f?'#fff':e.k=='B'?'#d94a4a':'#6fcf6a';x.beginPath();x.ellipse(0,-16,26,18,0,Math.PI,0);x.fillRect(-26,-16,52,16);x.fill();
+x.fillStyle='#222';x.beginPath();x.arc(-9,-18,3,0,7);x.arc(9,-18,3,0,7);x.fill();x.strokeStyle='#222';x.lineWidth=2;x.beginPath();x.moveTo(-14,-26);x.lineTo(-5,-22);x.moveTo(14,-26);x.lineTo(5,-22);x.stroke();
+if(e.k=='B'){x.font='20px serif';x.textAlign='center';x.fillText('👑',0,-34)}}
+x.restore();if(e.k=='B'){for(let i=0;i<3;i++){x.fillStyle='#0006';x.fillRect(e.x-45+i*31,e.y-100,28,8);x.fillStyle='#f55';x.fillRect(e.x-45+i*31,e.y-100,28*Math.max(0,Math.min(3,e.hp-i*3))/3,8)}}}
+function draw(){const L=LV[lv],g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,L.sky[0]);g.addColorStop(1,L.sky[1]);
+x.save();if(shake>0)x.translate(R(-5,5),R(-5,5));x.fillStyle=g;x.fillRect(-10,-10,W+20,H+20);
+x.fillStyle='#ffffffaa';for(let i=0;i<4;i++){const cx=((time*10*(1+i*.3)+i*230)%1000)-100,cy=50+i*40;x.beginPath();x.ellipse(cx,cy,60,16,0,0,7);x.ellipse(cx+30,cy-8,34,14,0,0,7);x.fill()}
+x.fillStyle=lv==2?'#7a5a4a':'#8bcf7e';x.beginPath();x.moveTo(0,300);for(let i=0;i<=8;i++)x.lineTo(i*100,i%2?260:300);x.lineTo(W,H);x.lineTo(0,H);x.fill();
+x.fillStyle=lv==2?'#5a4036':'#5fb860';x.fillRect(0,G,W,H-G);
+if(st=='bonus'){x.fillStyle='#6fd3e6';x.fillRect(0,G-6,W,H);x.fillStyle='#ffffff88';for(let i=0;i<6;i++){x.beginPath();x.arc(60+i*140,G+8-((time*20+i*7)%14),5,0,7);x.fill()}}
+x.textAlign='center';x.textBaseline='middle';
+for(const y of Y){x.font='32px serif';x.fillText('🍋',y.x,y.y)}
+for(const e of E)enemy(e);
+if(st!='menu')kapi(p.x,p.y,p.d);
+if(atkA>0){x.strokeStyle='#fff';x.lineWidth=5;x.globalAlpha=atkA/.2;x.beginPath();x.arc(p.x+p.d*30,p.y-22,50+sk.r*25,p.d>0?-1.1:Math.PI-.4,p.d>0?.4:Math.PI+1.1);x.stroke();x.globalAlpha=1}
+for(const q of P){x.fillStyle=q.c;x.fillRect(q.x,q.y,5,5)}
+x.font='bold 22px sans-serif';for(const f of F){x.globalAlpha=Math.min(1,f.l);x.fillStyle='#0006';x.fillText(f.t,f.x+1,f.y+1);x.fillStyle=f.c;x.fillText(f.t,f.x,f.y)}x.globalAlpha=1;x.restore();
+if(st!='menu'){x.font='bold 20px sans-serif';x.fillStyle='#fff';x.shadowColor='#0009';x.shadowBlur=4;x.textAlign='left';
+x.fillText('Score '+score,14,24);x.fillText('❤'.repeat(Math.max(0,lives)),14,50);if(combo>1)x.fillText('Combo ×'+combo,14,76);
+x.textAlign='center';x.fillText('Lv '+(lv+1)+': '+L.n,400,24);
+if(st=='bonus')x.fillText('♨ HOT SPRING BONUS – catch yuzu! '+Math.ceil(Math.max(0,bt))+'s',400,52);else x.fillText('⏱ '+Math.ceil(Math.max(0,tl))+'s   Enemies left: '+(Q.length+E.length),400,52);
+x.textAlign='right';x.fillText((sk.r?'🔥'+sk.r+' ':'')+(sk.t?'⚡'+sk.t+' ':'')+(sk.s?'🫧'+sk.s+' ':''),786,24);x.shadowBlur=0;
+if(cd>0&&st=='play'){x.textAlign='center';x.font='bold 110px sans-serif';x.fillStyle='#fff';x.shadowColor='#0008';x.shadowBlur=8;x.fillText(Math.ceil(cd),400,225);x.shadowBlur=0}}}
+let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;time+=dt;if(st=='play')upd(dt);else if(st=='bonus')updBonus(dt);draw();requestAnimationFrame(loop)}
+function pause(){if(st=='play'||st=='bonus'){pause.s=st;st='pause';$('bp').textContent='▶ Resume';show('<h1>Paused</h1><button onclick="pause()">▶ Resume</button>')}else if(st=='pause'){st=pause.s;$('bp').textContent='⏸ Pause';hide()}}
+const KM={ArrowLeft:'l',a:'l',A:'l',ArrowRight:'r',d:'r',D:'r',ArrowUp:'j',w:'j',W:'j',' ':'a',j:'a',J:'a'};
+addEventListener('keydown',e=>{if(KM[e.key]){K[KM[e.key]]=1;e.preventDefault()}if(e.key=='p'||e.key=='P')pause()});
+addEventListener('keyup',e=>{if(KM[e.key])K[KM[e.key]]=0});
+document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();K[k]=1});
+['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>K[k]=0))});
+$('bp').onclick=pause;$('br').onclick=()=>{$('bp').textContent='⏸ Pause';newGame()};
+$('bm').onclick=()=>{mute=!mute;$('bm').textContent=mute?'🔇 Sound off':'🔊 Sound on'};
+menu();requestAnimationFrame(loop);
+</script></body></html>
